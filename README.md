@@ -1,3 +1,6 @@
+> [!WARNING]
+> The extension feature is still under active development, some API might have breaking changes in the future.
+
 # Contents
 
 - [Requirements](#requirements)
