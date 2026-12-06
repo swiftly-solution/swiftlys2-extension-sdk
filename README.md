@@ -8,6 +8,7 @@
 - [C++](#c-1)
   - [Xmake](#xmake-1)
   - [CMake](#cmake-1)
+  - [Optional `alliedmodders/s2sdk` integration (`USE_AM_S2SDK`)](#optional-alliedmodderss2sdk-integration-use_am_s2sdk)
 - [API Documentation](API.md)
 
 # Requirements
@@ -142,3 +143,33 @@ Build:
 cmake -S . -B build/cmake
 cmake --build build/cmake
 ```
+
+## Optional `alliedmodders/s2sdk` integration (`USE_AM_S2SDK`)
+
+By default the C++ SDK has zero external dependencies and represents Source 2 game objects
+and handles using `void*` and fixed-width integers. If your extension already uses
+[`alliedmodders/s2sdk`](https://github.com/alliedmodders/s2sdk), define `USE_AM_S2SDK`
+(e.g. `-DUSE_AM_S2SDK`) alongside `s2sdk`'s include paths and platform defines to receive
+native `CEntityInstance*`, `CEntityHandle`, `CPlayerSlot`, `CSteamID`, `EAuthSessionResponse`,
+`CEntityKeyValues*`, `CGameEntitySystem*`, `IEntityResourceManifest*`, and `CCommand*` types
+directly with zero cast overhead.
+
+With CMake:
+
+```cmake
+add_subdirectory(s2sdk)
+add_subdirectory(swiftlys2-extension-sdk)
+
+add_library(my_extension MODULE src/main.cpp)
+target_link_libraries(my_extension PRIVATE swiftlys2::cpp s2sdk::headers)
+target_compile_definitions(my_extension PRIVATE USE_AM_S2SDK)
+set_target_properties(my_extension PROPERTIES PREFIX "" CXX_EXTENSIONS OFF)
+```
+
+See [the `USE_AM_S2SDK` section in API.md](API.md#using-alliedmodderss2sdk-use_am_s2sdk)
+for the complete type mapping table, Xmake configuration, and caveats.
+
+When building this repository standalone, CMake tests both the default mode and
+`USE_AM_S2SDK` offline using bundled mock headers (`sdk-tests` and `sdk-tests-am-s2sdk`).
+Pass `-DSWIFTLYS2_EXTENSION_SDK_AM_S2SDK_DIR=/path/to/s2sdk` to also compile and run the
+contract suite against a real `alliedmodders/s2sdk` checkout.

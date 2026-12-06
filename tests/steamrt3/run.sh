@@ -12,6 +12,7 @@ dpkg-query -W libc6:amd64 libstdc++6:amd64
 "$out/loader" "$out/example-cpp-default.so" cpp
 "$out/loader" "$out/example-cpp-static.so" cpp
 "$out/sdk-tests"
+"$out/sdk-tests-am-s2sdk"
 "$out/features"
 
 # The dynamically linked variant is a comparison, not the supported release mode.
@@ -34,6 +35,7 @@ cat > "$out/result.md" <<EOF
 | C++ extension with SDK default linking | PASS |
 | C++ extension with static libstdc++: lifecycle, reload, failed-load cleanup | PASS |
 | SDK contract tests with static libstdc++ | PASS |
+| SDK contract tests (USE_AM_S2SDK) with static libstdc++ | PASS |
 | Standard-library feature probes with static libstdc++ | PASS |
 | C++ extension with dynamic libstdc++ (informational comparison) | $comparison |
 

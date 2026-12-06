@@ -8,6 +8,18 @@ import shutil
 import subprocess
 import tempfile
 
+EXPECTED_CPP_HEADERS = (
+    "types.hpp",
+    "result.hpp",
+    "memory.hpp",
+    "schema.hpp",
+    "shared.hpp",
+    "event.hpp",
+    "entity.hpp",
+    "misc.hpp",
+    "sdk.hpp",
+)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -18,11 +30,17 @@ def main():
     root = Path(__file__).resolve().parents[1]
 
     with tempfile.TemporaryDirectory(prefix="swiftlys2-extension-sdk-xmake-") as temporary:
-        project = Path(temporary)
+        work = Path(temporary)
+        project = work / "consumer"
+        project.mkdir()
         sdk = project / "swiftlys2-extension-sdk"
         sdk.mkdir()
         for directory in ("c", "cpp"):
             shutil.copytree(root / directory, sdk / directory)
+        for header in EXPECTED_CPP_HEADERS:
+            if not (sdk / "cpp/include/swiftlys2" / header).is_file():
+                raise AssertionError(f"Expected C++ SDK header missing: {header}")
+        shutil.copytree(root / "tests/mock_s2sdk", project / "mock_s2sdk")
         shutil.copy2(root / "xmake.lua", sdk / "xmake.lua")
         shutil.copy2(root / "examples/c/main.c", project / "main.c")
         shutil.copy2(root / "examples/cpp/main.cpp", project / "main.cpp")
@@ -51,17 +69,24 @@ def main():
             '    set_filename("consumer-cpp" .. (is_plat("windows") and ".dll" or ".so"))\n'
             '    add_files("main.cpp")\n'
             '    add_deps("swiftlys2-cpp")\n'
+            'target("consumer-cpp-am-s2sdk")\n'
+            '    set_kind("shared")\n'
+            '    set_filename("consumer-cpp-am-s2sdk" .. (is_plat("windows") and ".dll" or ".so"))\n'
+            '    add_files("main.cpp")\n'
+            '    add_deps("swiftlys2-cpp")\n'
+            '    add_defines("USE_AM_S2SDK=1")\n'
+            '    add_includedirs("mock_s2sdk/public")\n'
         )
         env = os.environ.copy()
-        env["XMAKE_GLOBALDIR"] = str(project / "global")
+        env["XMAKE_GLOBALDIR"] = str(work / "global")
 
-        def run(*arguments, capture=False):
-            return subprocess.run([args.xmake, *arguments], cwd=project, env=env,
+        def run(*arguments, cwd=project, capture=False):
+            return subprocess.run([args.xmake, *arguments], cwd=cwd, env=env,
                                   check=True, text=True, capture_output=capture)
 
         run("f", "-y")
         targets = run("show", "-l", "targets", capture=True).stdout
-        if any(name in targets for name in ("example-c", "example-cpp", "sdk-tests")):
+        if any(name in targets for name in ("example-c", "example-cpp", "sdk-tests", "sdk-tests-am-s2sdk")):
             raise AssertionError("SDK examples or tests were enabled in a consumer.")
         run("-y")
         run("project", "-k", "compile_commands", "--lsp=cpptools")
@@ -80,11 +105,25 @@ def main():
                         or "-Werror" in arguments or "/WX" in arguments):
                     raise AssertionError("SDK settings leaked into an unrelated target.")
         suffix = ".dll" if os.name == "nt" else ".so"
-        for target in ("consumer-c", "consumer-cpp"):
+        for target in ("consumer-c", "consumer-cpp", "consumer-cpp-am-s2sdk"):
             if not list((project / "build").rglob(target + suffix)):
                 raise AssertionError(f"Expected {target} extension library was not generated.")
 
-    print("Xmake subdirectory integration, C/C++ consumers, C++23 and target isolation passed.")
+        # Verify standalone top-level SDK xmake build & test execution (sdk-tests + sdk-tests-am-s2sdk).
+        standalone = work / "standalone"
+        standalone.mkdir()
+        for directory in ("c", "cpp", "examples", "tests"):
+            shutil.copytree(root / directory, standalone / directory)
+        shutil.copy2(root / "xmake.lua", standalone / "xmake.lua")
+        run("f", "-y", cwd=standalone)
+        top_targets = run("show", "-l", "targets", capture=True, cwd=standalone).stdout
+        for required in ("sdk-tests", "sdk-tests-am-s2sdk"):
+            if required not in top_targets:
+                raise AssertionError(f"Standalone xmake project is missing target: {required}")
+        run("build", "-y", "sdk-tests", "sdk-tests-am-s2sdk", cwd=standalone)
+        run("test", "-y", cwd=standalone)
+
+    print("Xmake subdirectory integration, USE_AM_S2SDK, sdk-tests, C++23 and target isolation passed.")
 
 
 if __name__ == "__main__":

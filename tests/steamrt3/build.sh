@@ -34,11 +34,13 @@ g++-14 "${cxxflags[@]}" "${module_flags[@]}" -static-libstdc++ \
     -Wl,--exclude-libs,ALL -Wl,-z,defs examples/cpp/main.cpp \
     -o "$out/example-cpp-static.so"
 g++-14 "${cxxflags[@]}" -static-libstdc++ tests/sdk_tests.cpp -o "$out/sdk-tests"
-g++-14 "${cxxflags[@]}" "${feature_flags[@]}" -static-libstdc++ \
-    tests/steamrt3/features.cpp -o "$out/features"
+g++-14 "${cxxflags[@]}" -DUSE_AM_S2SDK=1 -I tests/mock_s2sdk/public \
+    -static-libstdc++ tests/sdk_tests.cpp -o "$out/sdk-tests-am-s2sdk"
+g++-14 "${cxxflags[@]}" "${feature_flags[@]}" -fvisibility=hidden -fvisibility-inlines-hidden \
+    -static-libstdc++ tests/steamrt3/features.cpp -o "$out/features"
 
 # Save the actual dependencies, versioned symbols and exports for CI artifacts.
-for file in loader example-c.so example-cpp-default.so example-cpp-dynamic.so example-cpp-static.so sdk-tests features; do
+for file in loader example-c.so example-cpp-default.so example-cpp-dynamic.so example-cpp-static.so sdk-tests sdk-tests-am-s2sdk features; do
     {
         readelf -d "$out/$file"
         readelf --version-info "$out/$file"
@@ -49,7 +51,7 @@ if ! readelf -d "$out/example-cpp-dynamic.so" | grep -Fq 'Shared library: [libst
     echo 'Dynamic comparison did not actually link shared libstdc++' >&2
     exit 1
 fi
-for file in example-cpp-static.so sdk-tests features; do
+for file in example-cpp-static.so sdk-tests sdk-tests-am-s2sdk features; do
     if readelf -d "$out/$file" | grep -Fq 'Shared library: [libstdc++.so.6]'; then
         echo "Unexpected dynamic libstdc++ dependency: $file" >&2
         exit 1

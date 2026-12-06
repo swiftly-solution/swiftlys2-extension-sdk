@@ -25,6 +25,16 @@ public:
     Error(sw_status code, std::string message)
         : code_(code), message_(std::move(message)) {}
 
+#if defined(__GNUC__) && !defined(__clang__) && defined(_GLIBCXX_USE_CXX11_ABI) && _GLIBCXX_USE_CXX11_ABI == 0
+    // Prevent GCC's legacy COW std::string destructor from triggering a false-positive
+    // -Warray-bounds when inlined into std::expected<T, Error>::~expected() at -O2/-O3.
+    Error(const Error&) = default;
+    Error& operator=(const Error&) = default;
+    Error(Error&&) noexcept = default;
+    Error& operator=(Error&&) noexcept = default;
+    [[gnu::noinline]] ~Error() noexcept = default;
+#endif
+
     /** @brief Original host status or the status assigned by SDK validation. */
     [[nodiscard]] sw_status code() const noexcept { return code_; }
     /** @brief Detailed diagnostic, owned by this error. */

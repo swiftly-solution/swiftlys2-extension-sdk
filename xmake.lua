@@ -40,8 +40,18 @@ if sdk_is_top_level then
 
     target("sdk-tests")
         set_kind("binary")
+        set_group("tests")
         add_deps("swiftlys2-cpp")
         add_files("tests/sdk_tests.cpp")
         add_tests("contracts")
+
+    target("sdk-tests-am-s2sdk")
+        set_kind("binary")
+        set_group("tests")
+        add_deps("swiftlys2-cpp")
+        add_defines("USE_AM_S2SDK=1")
+        add_includedirs("tests/mock_s2sdk/public")
+        add_files("tests/sdk_tests.cpp")
+        add_tests("contracts-am-s2sdk")
     target_end()
 end
