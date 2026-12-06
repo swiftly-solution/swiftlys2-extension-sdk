@@ -26,10 +26,25 @@ jobs:
       STEAMRT_VERSION: 3.0.20260805.254768
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: true
       - name: Pull matching SDK and Platform images
         run: |
-          docker pull "registry.gitlab.steamos.cloud/steamrt/sniper/sdk:$STEAMRT_VERSION"
-          docker pull "registry.gitlab.steamos.cloud/steamrt/sniper/platform:$STEAMRT_VERSION"
+          pull_with_retry() {
+            local image="$1"
+            for attempt in 1 2 3; do
+              if docker pull "$image"; then
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "docker pull failed for $image (attempt $attempt/3), retrying in $((attempt * 5))s..." >&2
+                sleep "$((attempt * 5))"
+              fi
+            done
+            return 1
+          }
+          pull_with_retry "registry.gitlab.steamos.cloud/steamrt/sniper/sdk:$STEAMRT_VERSION"
+          pull_with_retry "registry.gitlab.steamos.cloud/steamrt/sniper/platform:$STEAMRT_VERSION"
           mkdir -p build/steamrt3
           docker image inspect \
             "registry.gitlab.steamos.cloud/steamrt/sniper/sdk:$STEAMRT_VERSION" \

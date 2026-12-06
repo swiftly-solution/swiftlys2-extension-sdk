@@ -10,6 +10,11 @@ case "$standard" in
 esac
 mkdir -p "$out"
 
+if [ ! -f vendor/s2sdk/public/entityhandle.h ]; then
+    echo "Missing vendor/s2sdk submodule (expected vendor/s2sdk/public/entityhandle.h). Run: git submodule update --init vendor/s2sdk" >&2
+    exit 1
+fi
+
 gcc-10 --version
 g++-14 --version
 cat /etc/os-release
@@ -17,6 +22,22 @@ dpkg-query -W libc6:amd64 libstdc++6:amd64
 
 cflags=(-std=c11 -O2 -Wall -Wextra -Werror -I c/include)
 cxxflags=(-std="$standard" -O2 -Wall -Wextra -Werror -I c/include -I cpp/include)
+s2sdk_flags=(
+    -DUSE_AM_S2SDK=1
+    -DX64BITS
+    -DPLATFORM_64BITS
+    -DCOMPILER_GCC
+    -DLINUX
+    -D_LINUX
+    -DPOSIX
+    -DGNUC
+    -D_GLIBCXX_USE_CXX11_ABI=0
+    -I vendor/s2sdk/public
+    -I vendor/s2sdk/public/tier0
+    -I vendor/s2sdk/public/tier1
+    -I vendor/s2sdk/public/entity2
+    -I vendor/s2sdk/game/shared
+)
 module_flags=(-fPIC -shared -fvisibility=hidden -fvisibility-inlines-hidden
     -Wl,--version-script=tests/steamrt3/exports.map)
 
@@ -34,7 +55,7 @@ g++-14 "${cxxflags[@]}" "${module_flags[@]}" -static-libstdc++ \
     -Wl,--exclude-libs,ALL -Wl,-z,defs examples/cpp/main.cpp \
     -o "$out/example-cpp-static.so"
 g++-14 "${cxxflags[@]}" -static-libstdc++ tests/sdk_tests.cpp -o "$out/sdk-tests"
-g++-14 "${cxxflags[@]}" -DUSE_AM_S2SDK=1 -I tests/mock_s2sdk/public \
+g++-14 "${cxxflags[@]}" "${s2sdk_flags[@]}" \
     -static-libstdc++ tests/sdk_tests.cpp -o "$out/sdk-tests-am-s2sdk"
 g++-14 "${cxxflags[@]}" "${feature_flags[@]}" -fvisibility=hidden -fvisibility-inlines-hidden \
     -static-libstdc++ tests/steamrt3/features.cpp -o "$out/features"

@@ -21,6 +21,14 @@ EXPECTED_INSTALLED_HEADERS = (
     "swiftlys2/sdk.hpp",
 )
 
+S2SDK_INCLUDE_SUBDIRS = (
+    "public",
+    "public/tier0",
+    "public/tier1",
+    "public/entity2",
+    "game/shared",
+)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -29,6 +37,12 @@ def main():
     if not args.cmake:
         raise SystemExit("CMake 3.20+ is required.")
     root = Path(__file__).resolve().parents[1]
+    s2sdk_dir = root / "vendor/s2sdk"
+    if not (s2sdk_dir / "public/entityhandle.h").is_file():
+        raise SystemExit(
+            f"Missing alliedmodders/s2sdk submodule at {s2sdk_dir}. "
+            "Run: git submodule update --init vendor/s2sdk"
+        )
     ctest = str(Path(args.cmake).with_name("ctest" + Path(args.cmake).suffix))
     if not Path(ctest).exists():
         ctest = shutil.which("ctest")
@@ -57,11 +71,17 @@ def main():
                 dependency = "add_subdirectory(swiftlys2-extension-sdk)"
             am_s2sdk_lines = ""
             if use_am_s2sdk:
-                mock_dir = project / "mock_s2sdk"
-                shutil.copytree(root / "tests/mock_s2sdk", mock_dir)
+                include_args = "\n    ".join(
+                    f'"{(s2sdk_dir / subdir).as_posix()}"' for subdir in S2SDK_INCLUDE_SUBDIRS
+                )
                 am_s2sdk_lines = (
-                    f"target_compile_definitions({target} PRIVATE USE_AM_S2SDK=1)\n"
-                    f'target_include_directories({target} PRIVATE "{(mock_dir / "public").as_posix()}")\n'
+                    f"target_compile_definitions({target} PRIVATE USE_AM_S2SDK=1 X64BITS PLATFORM_64BITS)\n"
+                    "if(MSVC)\n"
+                    f"    target_compile_definitions({target} PRIVATE COMPILER_MSVC COMPILER_MSVC64 WIN32 WIN64 _ITERATOR_DEBUG_LEVEL=0)\n"
+                    "else()\n"
+                    f"    target_compile_definitions({target} PRIVATE COMPILER_GCC LINUX _LINUX POSIX GNUC _GLIBCXX_USE_CXX11_ABI=0)\n"
+                    "endif()\n"
+                    f"target_include_directories({target} PRIVATE\n    {include_args})\n"
                 )
             (project / "CMakeLists.txt").write_text(
                 "cmake_minimum_required(VERSION 3.20)\n"
@@ -69,7 +89,7 @@ def main():
                 f"{dependency}\n"
                 # Adding the SDK to an extension must not enable its examples or tests.
                 "if(TARGET example-c OR TARGET example-cpp OR TARGET sdk-tests"
-                " OR TARGET sdk-tests-am-s2sdk OR TARGET sdk-tests-am-s2sdk-real)\n"
+                " OR TARGET sdk-tests-am-s2sdk)\n"
                 '    message(FATAL_ERROR "SDK examples or tests were enabled in a consumer")\n'
                 "endif()\n"
                 f'add_library({target} MODULE "{source.as_posix()}")\n'
@@ -108,6 +128,12 @@ def main():
         for rel_header in EXPECTED_INSTALLED_HEADERS:
             if not (include_root / rel_header).is_file():
                 raise AssertionError(f"Installed package is missing header: {rel_header}")
+        # Ensure vendor/s2sdk is never installed into the SDK package prefix.
+        if (relocated / "vendor").exists() or any(
+            list(relocated.rglob(name))
+            for name in ("entityhandle.h", "playerslot.h", "steamclientpublic.h")
+        ):
+            raise AssertionError("vendor/s2sdk files must not be installed into CMAKE_INSTALL_PREFIX.")
         for language in ("C", "CXX"):
             build_consumer("installed-" + language.lower(), language, relocated)
         build_consumer("installed-cxx-am-s2sdk", "CXX", relocated, use_am_s2sdk=True)

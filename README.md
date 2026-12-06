@@ -157,19 +157,42 @@ directly with zero cast overhead.
 With CMake:
 
 ```cmake
-add_subdirectory(s2sdk)
 add_subdirectory(swiftlys2-extension-sdk)
 
 add_library(my_extension MODULE src/main.cpp)
-target_link_libraries(my_extension PRIVATE swiftlys2::cpp s2sdk::headers)
-target_compile_definitions(my_extension PRIVATE USE_AM_S2SDK)
+target_link_libraries(my_extension PRIVATE swiftlys2::cpp)
+target_include_directories(my_extension PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public/tier0"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public/tier1"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public/entity2"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/game/shared")
+target_compile_definitions(my_extension PRIVATE USE_AM_S2SDK X64BITS PLATFORM_64BITS)
+if(MSVC)
+    target_compile_definitions(my_extension PRIVATE
+        COMPILER_MSVC COMPILER_MSVC64 WIN32 WIN64 _ITERATOR_DEBUG_LEVEL=0)
+else()
+    target_compile_definitions(my_extension PRIVATE
+        COMPILER_GCC _LINUX LINUX POSIX GNUC _GLIBCXX_USE_CXX11_ABI=0
+        _finite=finite stricmp=strcasecmp _stricmp=strcasecmp
+        strnicmp=strncasecmp _strnicmp=strncasecmp strcmpi=strcasecmp
+        _vsnprintf=vsnprintf _alloca=alloca)
+endif()
 set_target_properties(my_extension PROPERTIES PREFIX "" CXX_EXTENSIONS OFF)
 ```
 
 See [the `USE_AM_S2SDK` section in API.md](API.md#using-alliedmodderss2sdk-use_am_s2sdk)
 for the complete type mapping table, Xmake configuration, and caveats.
 
-When building this repository standalone, CMake tests both the default mode and
-`USE_AM_S2SDK` offline using bundled mock headers (`sdk-tests` and `sdk-tests-am-s2sdk`).
-Pass `-DSWIFTLYS2_EXTENSION_SDK_AM_S2SDK_DIR=/path/to/s2sdk` to also compile and run the
-contract suite against a real `alliedmodders/s2sdk` checkout.
+When building this repository standalone with tests enabled, initialize the
+`alliedmodders/s2sdk` (`cs2` branch) submodule at `vendor/s2sdk` first:
+
+```sh
+git submodule update --init vendor/s2sdk
+```
+
+CMake and Xmake use `vendor/s2sdk` to build and run both the default (`sdk-tests`) and
+`USE_AM_S2SDK` (`sdk-tests-am-s2sdk`) test suites (you can override the path in CMake with
+`-DSWIFTLYS2_EXTENSION_SDK_AM_S2SDK_DIR=/path/to/s2sdk`). Consuming projects that embed
+this repository with tests disabled remain zero-dependency and do not need the submodule
+initialized.

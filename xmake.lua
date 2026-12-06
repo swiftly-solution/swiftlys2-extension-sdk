@@ -49,8 +49,27 @@ if sdk_is_top_level then
         set_kind("binary")
         set_group("tests")
         add_deps("swiftlys2-cpp")
-        add_defines("USE_AM_S2SDK=1")
-        add_includedirs("tests/mock_s2sdk/public")
+        add_defines("USE_AM_S2SDK=1", "X64BITS", "PLATFORM_64BITS")
+        if is_plat("windows") then
+            add_defines("COMPILER_MSVC", "COMPILER_MSVC64", "WIN32", "WIN64", "_ITERATOR_DEBUG_LEVEL=0")
+        else
+            add_defines(
+                "COMPILER_GCC", "_LINUX", "LINUX", "POSIX", "GNUC", "_GLIBCXX_USE_CXX11_ABI=0",
+                "_finite=finite",
+                "stricmp=strcasecmp", "_stricmp=strcasecmp",
+                "strnicmp=strncasecmp", "_strnicmp=strncasecmp",
+                "strcmpi=strcasecmp",
+                "_vsnprintf=vsnprintf",
+                "_alloca=alloca"
+            )
+        end
+        add_includedirs(
+            "vendor/s2sdk/public",
+            "vendor/s2sdk/public/tier0",
+            "vendor/s2sdk/public/tier1",
+            "vendor/s2sdk/public/entity2",
+            "vendor/s2sdk/game/shared"
+        )
         add_files("tests/sdk_tests.cpp")
         add_tests("contracts-am-s2sdk")
     target_end()

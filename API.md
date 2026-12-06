@@ -270,8 +270,8 @@ Design details and caveats:
 - **Warning guards and `_GLIBCXX_USE_CXX11_ABI=0`**: `types.hpp` wraps its three `s2sdk`
   includes in GCC/Clang/MSVC diagnostic guards so consumers compiling with
   `-Wall -Wextra -Werror` stay clean. Because `swiftlys2::cpp` is header-only and crosses
-  the host boundary using C types only, linking `s2sdk::headers` / `s2sdk::s2sdk` (which
-  defines `_GLIBCXX_USE_CXX11_ABI=0` on Linux) is ABI-safe.
+  the host boundary using C types only, compiling with `_GLIBCXX_USE_CXX11_ABI=0` on Linux
+  (to match `tier0` / `libprotobuf` in `alliedmodders/s2sdk`) is ABI-safe.
 - **Constants**: `sw::InvalidEntityHandle` and `sw::AllPlayers` are `inline const` under
   `USE_AM_S2SDK` (because `CEntityHandle` and `CPlayerSlot` constructors in `s2sdk` are not
   `constexpr`) and `inline constexpr` without `USE_AM_S2SDK`.
@@ -279,17 +279,34 @@ Design details and caveats:
 #### CMake integration with `alliedmodders/s2sdk`
 
 ```cmake
-add_subdirectory(s2sdk)
 add_subdirectory(swiftlys2-extension-sdk)
 
 add_library(my_extension MODULE src/main.cpp)
-target_link_libraries(my_extension PRIVATE swiftlys2::cpp s2sdk::headers)
-target_compile_definitions(my_extension PRIVATE USE_AM_S2SDK)
+target_link_libraries(my_extension PRIVATE swiftlys2::cpp)
+target_include_directories(my_extension PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public/tier0"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public/tier1"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/public/entity2"
+    "${CMAKE_CURRENT_SOURCE_DIR}/s2sdk/game/shared")
+target_compile_definitions(my_extension PRIVATE USE_AM_S2SDK X64BITS PLATFORM_64BITS)
+if(MSVC)
+    target_compile_definitions(my_extension PRIVATE
+        COMPILER_MSVC COMPILER_MSVC64 WIN32 WIN64 _ITERATOR_DEBUG_LEVEL=0)
+else()
+    target_compile_definitions(my_extension PRIVATE
+        COMPILER_GCC _LINUX LINUX POSIX GNUC _GLIBCXX_USE_CXX11_ABI=0
+        _finite=finite stricmp=strcasecmp _stricmp=strcasecmp
+        strnicmp=strncasecmp _strnicmp=strncasecmp strcmpi=strcasecmp
+        _vsnprintf=vsnprintf _alloca=alloca)
+endif()
 set_target_properties(my_extension PROPERTIES PREFIX "" CXX_EXTENSIONS OFF)
 ```
 
-Use `s2sdk::s2sdk` instead of `s2sdk::headers` if your extension also links `tier0`,
-`interfaces`, `mathlib`, or `libprotobuf`.
+This repository also includes `alliedmodders/s2sdk` (`cs2` branch) as a git submodule at
+`vendor/s2sdk` for building and running the standalone `USE_AM_S2SDK` test suite
+(`sdk-tests-am-s2sdk`). Consumers that only link `swiftlys2::c` or `swiftlys2::cpp` with
+tests disabled do not need the submodule initialized.
 
 #### Xmake integration with `alliedmodders/s2sdk`
 
